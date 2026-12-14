@@ -86,10 +86,21 @@ class OriginCSRFDefenseMiddleware(BaseHTTPMiddleware):
                 allowed_normalized = {o.strip().rstrip("/").lower() for o in allowed}
                 if candidate_normalized in allowed_normalized:
                     is_valid = True
-                elif settings.ENVIRONMENT == "development":
-                    parsed = urlparse(candidate_normalized)
-                    if parsed.hostname in {"localhost", "127.0.0.1"}:
+                else:
+                    # Allow same-origin requests behind TLS-terminating reverse proxies (e.g. Render)
+                    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+                    req_scheme = forwarded_proto or request.url.scheme.lower()
+                    req_host = (
+                        request.headers.get("x-forwarded-host")
+                        or request.headers.get("host")
+                        or request.url.netloc
+                    ).split(",")[0].strip().lower()
+                    if req_host and candidate_normalized == f"{req_scheme}://{req_host}":
                         is_valid = True
+                    elif settings.ENVIRONMENT == "development":
+                        parsed = urlparse(candidate_normalized)
+                        if parsed.hostname in {"localhost", "127.0.0.1"}:
+                            is_valid = True
             else:
                 # If neither Origin nor Referer is provided (e.g. backend-to-backend or curl),
                 # allow only if not using browser cookie auth

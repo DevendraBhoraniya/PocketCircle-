@@ -52,6 +52,19 @@ async def test_csrf_origin_defense_blocks_unauthorized_origin(client: AsyncClien
 
 
 @pytest.mark.asyncio
+async def test_csrf_origin_defense_allows_same_origin_behind_proxy(client: AsyncClient):
+    # Same-origin request behind TLS-terminating reverse proxy (e.g., Render)
+    headers = {
+        "Origin": "https://pocketcircle-bj8n.onrender.com",
+        "Host": "pocketcircle-bj8n.onrender.com",
+        "X-Forwarded-Proto": "https",
+    }
+    response = await client.post("/auth/refresh", headers=headers)
+    # Passes CSRF middleware (returns 401 for missing refresh token, not 403 CSRF)
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
 async def test_standard_error_envelope_on_404(client: AsyncClient):
     response = await client.get("/non-existent-endpoint")
     assert response.status_code == 404
