@@ -300,3 +300,11 @@ async def test_resend_testing_mode_api_endpoint_response(
     # Ensure no secrets or dev_otp are returned
     assert "dev_otp" not in res.json()
     assert "bhoraniyadevendra" not in str(res.json())
+
+
+@pytest.mark.asyncio
+async def test_public_config_exposes_google_client_id(client: AsyncClient):
+    """Runtime public config endpoint returns GOOGLE_CLIENT_ID for single-container SPA builds."""
+    res = await client.get("/api/public-config")
+    assert res.status_code == 200
+    assert res.json() == {"google_client_id": settings.GOOGLE_CLIENT_ID}

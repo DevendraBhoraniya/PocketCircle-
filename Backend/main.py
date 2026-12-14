@@ -49,6 +49,12 @@ async def health_check():
     return {"status": "ok", "service": "PocketCircle API"}
 
 
+@app.get("/api/public-config", tags=["Config"])
+async def public_config():
+    """Expose non-sensitive public client configuration at runtime."""
+    return {"google_client_id": settings.GOOGLE_CLIENT_ID}
+
+
 @app.get("/ready", tags=["Health"])
 async def readiness_check(db: AsyncSession = Depends(get_db)):
     try:
