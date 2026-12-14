@@ -1,6 +1,7 @@
 import os
 from fastapi import FastAPI, Depends, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -27,7 +28,18 @@ app = FastAPI(
 # Exception handlers
 register_exception_handlers(app)
 
+class SelectiveGZipMiddleware(GZipMiddleware):
+    """Compress responses >= 1KB with low-CPU level 4, skipping SSE streams."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path", "").endswith("/notifications/stream"):
+            await self.app(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
 # Custom Middlewares (LIFO order: outermost added last)
+app.add_middleware(SelectiveGZipMiddleware, minimum_size=1024, compresslevel=4)
 app.add_middleware(OriginCSRFDefenseMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestIDAndLoggingMiddleware)
@@ -105,6 +117,7 @@ async def spa_fallback_middleware(request: Request, call_next):
     # API endpoints, Swagger, OpenAPI, health checks bypass SPA routing
     bypass_prefixes = (
         "/api/",
+        "/notifications/stream",
         "/docs",
         "/redoc",
         "/openapi.json",

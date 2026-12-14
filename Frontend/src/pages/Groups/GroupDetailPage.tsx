@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useRealtimeSync } from "../../utils/realtime";
 import { apiClient } from "../../api/client";
 import {
   addGroupMember,
@@ -102,7 +103,7 @@ export default function GroupDetailPage() {
 
   useDocumentTitle(group ? `${group.name} | Circle` : "Circle Details");
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     if (!groupId) return;
     try {
       const { overview, friendsList } = await fetchGroupOverviewAndFriends(groupId);
@@ -120,7 +121,35 @@ export default function GroupDetailPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [groupId]);
+
+  const loadOverviewOnly = useCallback(async () => {
+    if (!groupId) return;
+    try {
+      const overview = await getGroupOverview(groupId);
+      setGroup(overview.group);
+      setExpenses(overview.expenses);
+      setActivity(overview.activity);
+      setBalances(overview.balances);
+      setSettlementPlan(overview.settlement_plan);
+      setSettlements(overview.settlements);
+    } catch {
+      // Silent background sync error is non-fatal
+    }
+  }, [groupId]);
+
+  useRealtimeSync(
+    useCallback(
+      (event) => {
+        if (!groupId || event.type === "CONNECTED") return;
+        if (event.type === "SYNC" || !event.group_id || event.group_id === groupId) {
+          void loadOverviewOnly();
+        }
+      },
+      [groupId, loadOverviewOnly]
+    ),
+    Boolean(user && groupId)
+  );
 
   useEffect(() => {
     if (!user || !groupId) return;
@@ -199,11 +228,14 @@ export default function GroupDetailPage() {
 
   const handleDeleteExpense = async (expenseId: string) => {
     if (!groupId || !window.confirm("Are you sure you want to delete this expense?")) return;
+    const prevExpenses = expenses;
+    setExpenses((prev) => prev.filter((e) => e.id !== expenseId));
     try {
       await deleteExpense(groupId, expenseId);
       toast.success("Expense deleted from ledger", "Expense Removed");
-      await loadAll();
+      void loadAll();
     } catch (err) {
+      setExpenses(prevExpenses);
       const errMsg = err instanceof Error ? err.message : "Failed to delete expense";
       setError(errMsg);
       toast.error(errMsg, "Delete Failed");
@@ -327,11 +359,16 @@ export default function GroupDetailPage() {
 
   const handleConfirmSettlement = async (settlementId: string) => {
     if (!groupId) return;
+    const prevSettlements = settlements;
+    setSettlements((prev) =>
+      prev.map((s) => (s.id === settlementId ? { ...s, status: "confirmed" } : s))
+    );
     try {
       await confirmSettlement(groupId, settlementId);
       toast.success("Settlement payment confirmed! Ledger updated.", "Settlement Confirmed");
-      await loadAll();
+      void loadAll();
     } catch (err) {
+      setSettlements(prevSettlements);
       const errMsg = err instanceof Error ? err.message : "Failed to confirm settlement";
       setError(errMsg);
       toast.error(errMsg, "Confirmation Failed");
@@ -340,11 +377,16 @@ export default function GroupDetailPage() {
 
   const handleRejectSettlement = async (settlementId: string) => {
     if (!groupId || !window.confirm("Reject this payment? The payer will be notified.")) return;
+    const prevSettlements = settlements;
+    setSettlements((prev) =>
+      prev.map((s) => (s.id === settlementId ? { ...s, status: "rejected" } : s))
+    );
     try {
       await rejectSettlement(groupId, settlementId);
       toast.info("Settlement payment rejected", "Settlement Rejected");
-      await loadAll();
+      void loadAll();
     } catch (err) {
+      setSettlements(prevSettlements);
       const errMsg = err instanceof Error ? err.message : "Failed to reject settlement";
       setError(errMsg);
       toast.error(errMsg, "Action Failed");
@@ -353,11 +395,16 @@ export default function GroupDetailPage() {
 
   const handleCancelSettlement = async (settlementId: string) => {
     if (!groupId || !window.confirm("Cancel this pending settlement request?")) return;
+    const prevSettlements = settlements;
+    setSettlements((prev) =>
+      prev.map((s) => (s.id === settlementId ? { ...s, status: "cancelled" } : s))
+    );
     try {
       await cancelSettlement(groupId, settlementId);
       toast.info("Settlement request cancelled", "Request Cancelled");
-      await loadAll();
+      void loadAll();
     } catch (err) {
+      setSettlements(prevSettlements);
       const errMsg = err instanceof Error ? err.message : "Failed to cancel settlement";
       setError(errMsg);
       toast.error(errMsg, "Action Failed");
@@ -385,7 +432,7 @@ export default function GroupDetailPage() {
   if (!group) return null;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-20">
+    <div className="pc-page-enter mx-auto max-w-4xl space-y-6 pb-20">
       {/* Top Breadcrumb Navigation */}
       <div className="flex items-center justify-between">
         <Link
@@ -525,67 +572,70 @@ export default function GroupDetailPage() {
         </button>
       </div>
 
-      {/* TAB 1: EXPENSES LEDGER */}
-      {activeTab === "expenses" && (
-        <ExpensesTab
-          expenses={expenses}
-          user={user}
-          isOwner={isOwner}
-          isAdmin={isAdmin}
-          onOpenExpenseModal={handleOpenExpenseModal}
-          onViewExpenseBreakdown={(exp) => setViewExpenseBreakdown(exp)}
-          onDeleteExpense={handleDeleteExpense}
-        />
-      )}
+      {/* TAB CONTENT WITH SMOOTH ENTRY TRANSITION */}
+      <div key={activeTab} className="pc-tab-enter">
+        {/* TAB 1: EXPENSES LEDGER */}
+        {activeTab === "expenses" && (
+          <ExpensesTab
+            expenses={expenses}
+            user={user}
+            isOwner={isOwner}
+            isAdmin={isAdmin}
+            onOpenExpenseModal={handleOpenExpenseModal}
+            onViewExpenseBreakdown={(exp) => setViewExpenseBreakdown(exp)}
+            onDeleteExpense={handleDeleteExpense}
+          />
+        )}
 
-      {/* TAB 2: BALANCES & SETTLEMENT */}
-      {activeTab === "balances" && (
-        <BalancesTab
-          balances={balances}
-          expensesCount={expenses.length}
-          settlementPlan={settlementPlan}
-          settlements={settlements}
-          groupMembersCount={group.members.length}
-          user={user}
-          onSettleUp={(t) => setSettleUpModalTransfer(t)}
-          onConfirmSettlement={handleConfirmSettlement}
-          onRejectSettlement={handleRejectSettlement}
-          onCancelSettlement={handleCancelSettlement}
-        />
-      )}
+        {/* TAB 2: BALANCES & SETTLEMENT */}
+        {activeTab === "balances" && (
+          <BalancesTab
+            balances={balances}
+            expensesCount={expenses.length}
+            settlementPlan={settlementPlan}
+            settlements={settlements}
+            groupMembersCount={group.members.length}
+            user={user}
+            onSettleUp={(t) => setSettleUpModalTransfer(t)}
+            onConfirmSettlement={handleConfirmSettlement}
+            onRejectSettlement={handleRejectSettlement}
+            onCancelSettlement={handleCancelSettlement}
+          />
+        )}
 
-      {/* TAB 3: MEMBERS */}
-      {activeTab === "members" && (
-        <MembersTab
-          group={group}
-          user={user}
-          isOwner={isOwner}
-          isAdmin={isAdmin}
-          canManageMembers={canManageMembers}
-          addableFriendsCount={addableFriends.length}
-          onOpenAddMemberModal={() => setIsAddMemberModalOpen(true)}
-          onRoleChange={handleRoleChange}
-          onRemoveMember={handleRemoveMember}
-          onOpenTransferModal={() => setIsTransferModalOpen(true)}
-        />
-      )}
+        {/* TAB 3: MEMBERS */}
+        {activeTab === "members" && (
+          <MembersTab
+            group={group}
+            user={user}
+            isOwner={isOwner}
+            isAdmin={isAdmin}
+            canManageMembers={canManageMembers}
+            addableFriendsCount={addableFriends.length}
+            onOpenAddMemberModal={() => setIsAddMemberModalOpen(true)}
+            onRoleChange={handleRoleChange}
+            onRemoveMember={handleRemoveMember}
+            onOpenTransferModal={() => setIsTransferModalOpen(true)}
+          />
+        )}
 
-      {/* TAB 4: ACTIVITY / AUDIT TIMELINE */}
-      {activeTab === "activity" && (
-        <div className="space-y-3">
-          {activity.length === 0 ? (
-            <div className="rounded-[24px] border border-dashed border-sand bg-parchment/60 p-8 text-center text-xs text-steel">
-              No activity recorded yet in this circle.
-            </div>
-          ) : (
-            <div className="rounded-[24px] border border-sand bg-white divide-y divide-sand/60 overflow-hidden">
-              {activity.map((ev) => (
-                <ActivityItem key={ev.id} event={ev} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+        {/* TAB 4: ACTIVITY / AUDIT TIMELINE */}
+        {activeTab === "activity" && (
+          <div className="space-y-3">
+            {activity.length === 0 ? (
+              <div className="rounded-[24px] border border-dashed border-sand bg-parchment/60 p-8 text-center text-xs text-steel">
+                No activity recorded yet in this circle.
+              </div>
+            ) : (
+              <div className="rounded-[24px] border border-sand bg-white divide-y divide-sand/60 overflow-hidden">
+                {activity.map((ev) => (
+                  <ActivityItem key={ev.id} event={ev} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* MODAL: ADD / EDIT EXPENSE */}
       {isExpenseModalOpen && (

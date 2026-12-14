@@ -49,13 +49,13 @@ export default function SettleUpModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm animate-fade-in">
+    <div className="pc-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm">
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settle-up-title"
-        className="w-full max-w-md rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6"
+        className="pc-modal-panel w-full max-w-md rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6"
       >
         <div className="flex items-center justify-between">
           <div>

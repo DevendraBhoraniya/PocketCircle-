@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { useRealtimeSync } from "../../utils/realtime";
 import { useAuth } from "../../context/useAuth";
 import { useToast } from "../../context/useToast";
 import Avatar from "../../components/Avatar";
@@ -26,45 +27,56 @@ export default function DashboardPage() {
   const [groupCount, setGroupCount] = useState<number | null>(null);
   const [crossSummary, setCrossSummary] = useState<UserCrossGroupSummary | null>(null);
 
+  const loadStats = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [friendsRes, groupsRes, summaryData] = await Promise.all([
+        apiClient("/friends"),
+        apiClient("/groups"),
+        getUserCrossGroupSummary().catch(() => null),
+      ]);
+      if (friendsRes.ok) {
+        const data = await friendsRes.json();
+        if (Array.isArray(data.friends)) {
+          setFriendCount(data.friends.length);
+        }
+      }
+      if (groupsRes.ok) {
+        const grpData = await groupsRes.json();
+        if (Array.isArray(grpData)) {
+          setGroupCount(grpData.length);
+        }
+      }
+      if (summaryData) {
+        setCrossSummary(summaryData);
+      }
+    } catch {
+      // Non-blocking for dashboard
+    }
+  }, [user]);
+
   // Load friend & group counts + cross group balance summary to populate dashboard metrics
   useEffect(() => {
-    if (!user) return;
     let active = true;
-
-    async function loadStats() {
-      try {
-        const [friendsRes, groupsRes, summaryData] = await Promise.all([
-          apiClient("/friends"),
-          apiClient("/groups"),
-          getUserCrossGroupSummary().catch(() => null),
-        ]);
-        if (active) {
-          if (friendsRes.ok) {
-            const data = await friendsRes.json();
-            if (Array.isArray(data.friends)) {
-              setFriendCount(data.friends.length);
-            }
-          }
-          if (groupsRes.ok) {
-            const grpData = await groupsRes.json();
-            if (Array.isArray(grpData)) {
-              setGroupCount(grpData.length);
-            }
-          }
-          if (summaryData) {
-            setCrossSummary(summaryData);
-          }
-        }
-      } catch {
-        // Non-blocking for dashboard
-      }
-    }
-
-    void loadStats();
+    const timer = setTimeout(() => {
+      if (active) void loadStats();
+    }, 0);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [user]);
+  }, [loadStats]);
+
+  useRealtimeSync(
+    useCallback(
+      (event) => {
+        if (event.type === "CONNECTED") return;
+        void loadStats();
+      },
+      [loadStats]
+    ),
+    Boolean(user)
+  );
 
   const copyPocketId = async () => {
     if (!user?.pocket_id) return;
@@ -94,7 +106,7 @@ export default function DashboardPage() {
   const isNetNegative = netBalanceNum < 0;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
+    <div className="pc-page-enter mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
       {/* 1. Header & Quick Actions */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-sand pb-6">
         <div className="flex items-center gap-3.5">

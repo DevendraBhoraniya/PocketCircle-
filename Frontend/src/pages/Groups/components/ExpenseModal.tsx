@@ -166,13 +166,13 @@ export default function ExpenseModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm animate-fade-in overflow-y-auto">
+    <div className="pc-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm overflow-y-auto">
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="expense-modal-title"
-        className="w-full max-w-lg rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6 my-8"
+        className="pc-modal-panel w-full max-w-lg rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6 my-8"
       >
         <div className="flex items-center justify-between">
           <div>

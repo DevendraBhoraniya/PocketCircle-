@@ -20,13 +20,13 @@ export default function ExpenseBreakdownModal({
   if (!expense) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm animate-fade-in">
+    <div className="pc-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm">
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="expense-breakdown-title"
-        className="w-full max-w-md rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-5"
+        className="pc-modal-panel w-full max-w-md rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-5"
       >
         <div className="flex items-center justify-between border-b border-sand pb-4">
           <div>

@@ -1,6 +1,8 @@
+import asyncio
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_db
@@ -13,6 +15,7 @@ from schemas.notifications import (
     UnreadCountResponse,
 )
 from services.notification_service import NotificationService
+from services.realtime_bus import format_sse_event, realtime_bus
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
@@ -70,4 +73,39 @@ async def mark_all_notifications_read(
     return MarkReadResponse(
         message=f"Marked {count} notifications as read",
         updated_count=count,
+    )
+
+
+@router.get("/stream")
+async def stream_notifications(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Server-Sent Events (SSE) stream for real-time updates across the app."""
+    queue = realtime_bus.subscribe(current_user.id)
+
+    async def event_generator():
+        try:
+            yield format_sse_event({"type": "CONNECTED"})
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield format_sse_event(event)
+                except asyncio.TimeoutError:
+                    yield ": keepalive\n\n"
+        except asyncio.CancelledError:
+            pass
+        finally:
+            realtime_bus.unsubscribe(current_user.id, queue)
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )

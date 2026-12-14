@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "../context/useToast";
 import {
@@ -11,6 +11,7 @@ import {
 import { IconBell, IconCheck, IconSparkles } from "./Icons";
 import Avatar from "./Avatar";
 import { formatRelativeTime } from "../utils/date";
+import { useRealtimeSync } from "../utils/realtime";
 
 
 
@@ -26,46 +27,57 @@ export default function NotificationCenter() {
   const { toast } = useToast();
   const previousUnreadRef = useRef<number | null>(null);
 
-  // Poll for unread count periodically (pauses when document is hidden)
+  const refreshNotificationState = useCallback(async (showGenericToast = false) => {
+    if (document.hidden) return;
+    try {
+      const count = await getUnreadCount();
+      if (showGenericToast && previousUnreadRef.current !== null && count > previousUnreadRef.current) {
+        const diff = count - previousUnreadRef.current;
+        toast.info(
+          `You have ${diff} new notification${diff > 1 ? "s" : ""}`,
+          "New Activity"
+        );
+      }
+      previousUnreadRef.current = count;
+      setUnreadCount(count);
+      if (isOpen) {
+        const data = await getNotifications(unreadOnly, 30);
+        setNotifications(data.notifications);
+      }
+    } catch {
+      // silent fail
+    }
+  }, [isOpen, unreadOnly, toast]);
+
+  // Real-time SSE updates: instant notification badge & toast without polling delay
+  useRealtimeSync(
+    useCallback(
+      (event) => {
+        if (event.type === "CONNECTED") return;
+        if (event.type !== "SYNC" && event.payload) {
+          toast.info(event.payload, "Live Update");
+        }
+        void refreshNotificationState(false);
+      },
+      [refreshNotificationState, toast]
+    )
+  );
+
+  // Initial load + gentle 60s fallback poll
   useEffect(() => {
     let active = true;
-
-    async function checkCount() {
-      if (document.hidden) return;
-      try {
-        const count = await getUnreadCount();
-        if (active) {
-          if (previousUnreadRef.current !== null && count > previousUnreadRef.current) {
-            const diff = count - previousUnreadRef.current;
-            toast.info(
-              `You have ${diff} new notification${diff > 1 ? "s" : ""}`,
-              "New Activity"
-            );
-          }
-          previousUnreadRef.current = count;
-          setUnreadCount(count);
-        }
-      } catch {
-        // silent fail
-      }
-    }
-
-    void checkCount();
-    const interval = setInterval(checkCount, 25000); // 25s poll
-
-    function handleVisibilityChange() {
-      if (!document.hidden && active) {
-        void checkCount();
-      }
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
+    const poll = async (showGenericToast: boolean) => {
+      if (!active) return;
+      await refreshNotificationState(showGenericToast);
+    };
+    const timer = setTimeout(() => void poll(false), 0);
+    const interval = setInterval(() => void poll(true), 60000);
     return () => {
       active = false;
+      clearTimeout(timer);
       clearInterval(interval);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [toast]);
+  }, [refreshNotificationState]);
 
   // Fetch notifications when opened or filter toggled
   useEffect(() => {
@@ -185,7 +197,7 @@ export default function NotificationCenter() {
         <div
           role="region"
           aria-label="Notifications panel"
-          className="absolute right-0 mt-2 w-80 sm:w-96 rounded-[24px] border border-sand bg-white p-4 shadow-[0_12px_36px_rgba(0,0,0,0.12)] z-50 animate-in fade-in slide-in-from-top-2 duration-150"
+          className="pc-popover-enter absolute right-0 mt-2 w-80 sm:w-96 rounded-[24px] border border-sand bg-white p-4 shadow-[0_12px_36px_rgba(0,0,0,0.12)] z-50"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-sand pb-3 mb-3">

@@ -302,6 +302,10 @@ textarea:focus-visible,
   cursor: not-allowed;
 }
 
+.pc-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 /* Primary Button: #111111 (near black), text white */
 .pc-btn-primary {
   background-color: var(--color-primary);
@@ -663,10 +667,94 @@ textarea:focus-visible,
 /* Accessible reduced-motion handling */
 @media (prefers-reduced-motion: reduce) {
   .pc-skeleton-shimmer,
-  .pc-shimmer-bar {
+  .pc-shimmer-bar,
+  .pc-page-enter,
+  .pc-tab-enter,
+  .pc-modal-backdrop,
+  .pc-modal-panel,
+  .pc-popover-enter,
+  .pc-list-item {
     animation: none !important;
+    transition: none !important;
+  }
+  .pc-skeleton-shimmer,
+  .pc-shimmer-bar {
     background: rgba(225, 223, 216, 0.7) !important;
   }
+}
+
+/* Subtle, Hardware-Accelerated UI Motion System */
+@keyframes pc-fade-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pc-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes pc-popover-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pc-page-enter {
+  animation: pc-fade-slide-up 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pc-tab-enter {
+  animation: pc-fade-slide-up 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pc-modal-backdrop {
+  animation: pc-fade-in 160ms ease-out both;
+}
+
+.pc-modal-panel {
+  animation: pc-modal-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pc-popover-enter {
+  animation: pc-popover-drop 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pc-list-item {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 160ms ease,
+              border-color 160ms ease,
+              box-shadow 160ms ease;
+}
+
+.pc-list-item:active {
+  transform: scale(0.995);
 }
 
 /* Toast Countdown Progress Bar */

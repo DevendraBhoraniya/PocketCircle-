@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useRealtimeSync } from "../../utils/realtime";
 
 import { apiClient } from "../../api/client";
 import { createGroup, listGroups, type GroupSummary, type PublicUser } from "../../api/groups";
@@ -47,8 +48,8 @@ export default function GroupsPage() {
     onClose: () => setIsModalOpen(false),
   });
 
-  const refreshData = async () => {
-    setIsLoading(true);
+  const refreshData = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const [groupsData, friendsRes, summaryData] = await Promise.all([
         listGroups(),
@@ -75,9 +76,20 @@ export default function GroupsPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load groups");
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  };
+  }, []);
+
+  useRealtimeSync(
+    useCallback(
+      (event) => {
+        if (event.type === "CONNECTED") return;
+        void refreshData(true);
+      },
+      [refreshData]
+    ),
+    Boolean(user)
+  );
 
   // Initial load
   useEffect(() => {
@@ -187,7 +199,7 @@ export default function GroupsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
+    <div className="pc-page-enter mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
       {/* Header Bar */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-sand pb-6">
         <div className="space-y-1">
@@ -367,13 +379,13 @@ export default function GroupsPage() {
 
       {/* Create Group Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm animate-fade-in">
+        <div className="pc-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-midnight/40 p-4 backdrop-blur-sm">
           <div
             ref={createModalRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="create-circle-title"
-            className="w-full max-w-lg rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6"
+            className="pc-modal-panel w-full max-w-lg rounded-[28px] border border-sand bg-white p-6 sm:p-8 shadow-xl space-y-6"
           >
             <div className="flex items-center justify-between">
               <div>

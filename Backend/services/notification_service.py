@@ -17,6 +17,7 @@ from schemas.notifications import (
     UnreadCountResponse,
 )
 from services.group_service import to_public_user
+from services.realtime_bus import realtime_bus
 
 
 class NotificationService:
@@ -43,6 +44,15 @@ class NotificationService:
             created_at=datetime.now(timezone.utc),
         )
         db.add(notification)
+        realtime_bus.queue_after_commit(
+            db,
+            [recipient_id],
+            {
+                "type": event_type,
+                "group_id": str(group_id) if group_id else None,
+                "payload": payload,
+            },
+        )
         return notification
 
     @staticmethod
@@ -75,6 +85,16 @@ class NotificationService:
             )
             db.add(notif)
             created.append(notif)
+        if recipient_ids:
+            realtime_bus.queue_after_commit(
+                db,
+                list(recipient_ids),
+                {
+                    "type": event_type,
+                    "group_id": str(group_id),
+                    "payload": payload,
+                },
+            )
         return created
 
     @staticmethod

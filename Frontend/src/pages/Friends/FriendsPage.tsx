@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRealtimeSync } from "../../utils/realtime";
 
 import { apiClient, getErrorMessage } from "../../api/client";
 import Avatar from "../../components/Avatar";
@@ -95,7 +96,7 @@ export default function FriendsPage() {
     };
   }, [user]);
 
-  async function refreshFriends() {
+  const refreshFriends = useCallback(async () => {
     const [friendsResponse, requestsResponse] = await Promise.all([
       apiClient("/friends"),
       apiClient("/friends/requests"),
@@ -111,7 +112,18 @@ export default function FriendsPage() {
       incoming: requestsData.incoming,
       outgoing: requestsData.outgoing,
     });
-  }
+  }, []);
+
+  useRealtimeSync(
+    useCallback(
+      (event) => {
+        if (event.type === "CONNECTED") return;
+        void refreshFriends().catch(() => undefined);
+      },
+      [refreshFriends]
+    ),
+    Boolean(user)
+  );
 
   async function searchUsers(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -205,7 +217,7 @@ export default function FriendsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
+    <div className="pc-page-enter mx-auto max-w-5xl space-y-8 py-4 sm:py-6">
 
       {/* Header Bar */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-sand pb-6">

@@ -44,6 +44,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if settings.ENVIRONMENT == "production" or request.url.scheme == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
+        # Cache Vite content-hashed static assets aggressively to offload 0.1 CPU
+        if request.url.path.startswith("/assets/"):
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+
         # Content Security Policy (allows font/style CDNs, Google Sign-In, and client API connections)
         if "Content-Security-Policy" not in response.headers:
             allowed_origins = " ".join(settings.allowed_origins_list)

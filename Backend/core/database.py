@@ -30,10 +30,14 @@ if "sqlite" in settings.DATABASE_URL:
 else:
     engine_kwargs.update(
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=5,
-        pool_timeout=30,
-        pool_recycle=300,
+        pool_size=6,
+        max_overflow=6,
+        pool_timeout=20,
+        pool_recycle=240,
+        connect_args={
+            "statement_cache_size": 100,
+            "command_timeout": 15,
+        },
     )
 
 engine = create_async_engine(
